@@ -45,6 +45,7 @@ public class Order {
         this.requestHash = requestHash;
     }
 
+    public void markPaid() { paid = true; updatedAt = Instant.now(); }
     void moveTo(OrderStatus next) { status = next; updatedAt = Instant.now(); }
     public Long getId() { return id; }
     public Long getCustomerId() { return customerId; }
