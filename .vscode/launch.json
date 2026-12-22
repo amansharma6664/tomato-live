@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Tomato Live",
+      "request": "launch",
+      "mainClass": "com.tomato.live.TomatoApplication",
+      "env": { "EVAL_ENABLED": "true" }
+    }
+  ]
+}
