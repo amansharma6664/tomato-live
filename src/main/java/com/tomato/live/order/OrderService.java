@@ -14,7 +14,11 @@ public class OrderService {
     private final OrderRepository orders;
     private final UserRepository users;
 
-    OrderService(OrderRepository orders, UserRepository users) {
+    private final org.springframework.context.ApplicationEventPublisher publisher;
+
+    OrderService(OrderRepository orders, UserRepository users,
+                 org.springframework.context.ApplicationEventPublisher publisher) {
+        this.publisher = publisher;
         this.orders = orders;
         this.users = users;
     }
@@ -73,7 +77,9 @@ public class OrderService {
         }
         order.moveTo(next);
         try {
-            return orders.saveAndFlush(order);
+            Order saved = orders.saveAndFlush(order);
+            publisher.publishEvent(new OrderStatusChanged(saved.getId(), next));
+            return saved;
         } catch (OptimisticLockingFailureException e) {
             throw new ApiException(HttpStatus.CONFLICT, "CONCURRENT_UPDATE", "Order changed, please retry");
         }
