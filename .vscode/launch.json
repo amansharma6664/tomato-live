@@ -6,7 +6,7 @@
       "name": "Tomato Live",
       "request": "launch",
       "mainClass": "com.tomato.live.TomatoApplication",
-      "env": { "EVAL_ENABLED": "true" }
+      "envFile": "${workspaceFolder}/.env"
     }
   ]
 }
