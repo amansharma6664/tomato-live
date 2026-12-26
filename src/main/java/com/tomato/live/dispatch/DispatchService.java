@@ -89,7 +89,11 @@ public class DispatchService {
         if (surge) surged.incrementAndGet();
     }
 
-    final AtomicLong batched = new AtomicLong(), surged = new AtomicLong();
+    private final AtomicLong batched = new AtomicLong(), surged = new AtomicLong();
+
+    // read through methods: the Spring proxy does not carry the target's fields
+    public long batchedOffers() { return batched.get(); }
+    public long surgeOffers() { return surged.get(); }
 
     @Transactional
     public Long accept(Long riderId, Long offerId) {

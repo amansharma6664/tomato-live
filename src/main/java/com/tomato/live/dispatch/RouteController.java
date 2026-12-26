@@ -49,6 +49,6 @@ public class RouteController {
     @PreAuthorize("hasRole('ADMIN')")
     Map<String, Long> stats() {
         return Map.of("waiting_orders", (long) repo.unassigned(OrderStatus.READY).size(),
-                "batched_offers", service.batched.get(), "surge_offers", service.surged.get());
+                "batched_offers", service.batchedOffers(), "surge_offers", service.surgeOffers());
     }
 }
