@@ -27,4 +27,8 @@ public interface DispatchRepository extends Repository<Order, Long> {
             + "where o.id = :id and o.riderId is null and o.status = :ready")
     int claim(@Param("id") Long id, @Param("rider") Long rider, @Param("now") Instant now,
               @Param("ready") OrderStatus ready);
+
+    @Query("select new com.tomato.live.dispatch.Load(o.riderId, o.restaurantId, o.status, o.dropLat, o.dropLng) "
+            + "from Order o where o.riderId is not null and o.status in :active")
+    List<Load> loads(@Param("active") List<OrderStatus> active);
 }

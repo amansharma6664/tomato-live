@@ -25,4 +25,7 @@ public interface OfferRepository extends JpaRepository<Offer, Long> {
     @Modifying
     @Query("update Offer o set o.status = :expired where o.status = :pending and o.expiresAt <= :now")
     int expire(@Param("now") Instant now, @Param("pending") Status pending, @Param("expired") Status expired);
+
+    List<Offer> findByStatusAndExpiresAtAfter(Status status, Instant now);
+    List<Offer> findByOrderIdAndExpiresAtAfter(Long orderId, Instant since);
 }

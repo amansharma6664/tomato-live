@@ -7,6 +7,8 @@ import com.tomato.live.order.*;
 import com.tomato.live.user.*;
 import java.time.*;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -39,7 +41,11 @@ public class DispatchService {
         this.radiusKm = radiusKm;
     }
 
-    /** Offers the order to the nearest rider with free capacity. Called only by the worker thread. */
+    /**
+     * Offers the order to a rider. Called only by the worker thread.
+     * Prefers a rider already collecting a nearby-drop order from the same restaurant, else the nearest free one.
+     * Surge (more waiting orders than riders in range) widens the search and the batching distance.
+     */
     void offer(Long orderId) {
         Order order = orders.findById(orderId).orElse(null);
         if (order == null || order.getStatus() != OrderStatus.READY || order.getRiderId() != null
@@ -50,20 +56,40 @@ public class DispatchService {
         if (lat == null || lng == null) return;
 
         Instant now = Instant.now();
-        for (var near : locations.nearest(lat, lng, radiusKm, now)) {
-            Long rider = near.riderId();
-            if (offers.existsByOrderIdAndRiderIdAndExpiresAtAfter(orderId, rider, now.minus(RETRY_SAME_RIDER))) {
-                continue;
-            }
-            int capacity = users.findById(rider).map(User::getCapacity).orElse(0);
-            long load = repo.countActive(rider, ACTIVE)
-                    + offers.countByRiderIdAndStatusAndExpiresAtAfter(rider, Status.PENDING, now);
-            if (load < capacity) {
-                offers.save(new Offer(orderId, rider, now.plus(OFFER_TTL)));
-                return;
+        var near = locations.nearest(lat, lng, radiusKm, now);
+        boolean surge = repo.unassigned(OrderStatus.READY).size() > near.size();
+        if (surge) near = locations.nearest(lat, lng, radiusKm * 1.6, now);
+
+        // one query each, then everything is decided in memory
+        var carried = repo.loads(ACTIVE).stream().collect(Collectors.groupingBy(Load::riderId));
+        var pending = offers.findByStatusAndExpiresAtAfter(Status.PENDING, now).stream()
+                .collect(Collectors.groupingBy(Offer::getRiderId, Collectors.counting()));
+        var tried = offers.findByOrderIdAndExpiresAtAfter(orderId, now.minus(RETRY_SAME_RIDER)).stream()
+                .map(Offer::getRiderId).collect(Collectors.toSet());
+        var riders = users.findAllById(near.stream().map(n -> n.riderId()).toList()).stream()
+                .collect(Collectors.toMap(User::getId, User::getCapacity));
+
+        Long nearest = null, batch = null;
+        for (var candidate : near) {
+            Long rider = candidate.riderId();
+            var loads = carried.getOrDefault(rider, List.of());
+            if (tried.contains(rider)
+                    || loads.size() + pending.getOrDefault(rider, 0L) >= riders.getOrDefault(rider, 0)) continue;
+            if (nearest == null) nearest = rider;
+            if (loads.stream().anyMatch(l -> Batching.sameRoute(l, order.getRestaurantId(),
+                    order.getDropLat(), order.getDropLng(), surge))) {
+                batch = rider;
+                break;
             }
         }
+        Long chosen = batch != null ? batch : nearest;
+        if (chosen == null) return;
+        offers.save(new Offer(orderId, chosen, now.plus(OFFER_TTL)));
+        if (batch != null) batched.incrementAndGet();
+        if (surge) surged.incrementAndGet();
     }
+
+    final AtomicLong batched = new AtomicLong(), surged = new AtomicLong();
 
     @Transactional
     public Long accept(Long riderId, Long offerId) {
